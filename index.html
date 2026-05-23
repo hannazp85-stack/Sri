@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="쌀보리">
+  <link rel="manifest" href="manifest.json">
+  <title>쌀보리 게임</title>
+  <link href="https://fonts.googleapis.com/css2?family=Gmarket+Sans:wght@300;500;700&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box; margin: 0; padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    :root {
+      --skin-1: #FDDBB4; --skin-1d: #E8B88A;
+      --skin-2: #F1C27D; --skin-2d: #C8955A;
+      --skin-3: #C68642; --skin-3d: #A0672F;
+      --skin-4: #8D5524; --skin-4d: #6B3E18;
+      --skin-5: #4A2912; --skin-5d: #2E1A0A;
+      --skin: var(--skin-1);
+      --skin-dark: var(--skin-1d);
+      --accent: #222;
+      --gray: #888;
+      --light: #f4f4f4;
+    }
+
+    html, body {
+      height: 100%; width: 100%;
+      background: #fff;
+      font-family: 'Noto Sans KR', sans-serif;
+      overflow: hidden;
+      color: #111;
+    }
+
+    #app {
+      height: 100vh; height: 100dvh;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      position: relative; overflow: hidden;
+      background: #fff;
+    }
+
+    /* subtle grain texture */
+    #app::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0;
+    }
+
+    .screen { display: none; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 28px 24px; position: relative; z-index: 1; }
+    .screen.active { display: flex; }
+
+    /* ── INTRO ── */
+    .brand {
+      font-family: 'Gmarket Sans', 'Noto Sans KR', sans-serif;
+      font-size: clamp(52px, 16vw, 80px);
+      font-weight: 700;
+      color: #111;
+      letter-spacing: -3px;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+    .brand span { color: #bbb; }
+    .brand-sub {
+      font-size: 12px;
+      letter-spacing: 4px;
+      color: #bbb;
+      text-transform: uppercase;
+      margin-bottom: 40px;
+    }
+
+    /* Skin picker */
+    .skin-label {
+      font-size: 12px; letter-spacing: 2px; color: #aaa;
+      text-transform: uppercase; margin-bottom: 14px;
+      align-self: flex-start;
+    }
+    .skin-picker {
+      display: flex; gap: 12px;
+      margin-bottom: 36px;
+      align-self: flex-start;
+    }
+    .skin-dot {
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+      position: relative;
+    }
+    .skin-dot.active {
+      border-color: #111;
+      transform: scale(1.15);
+    }
+    .skin-dot.active::after {
+      content: '✓';
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    }
+
+    /* Rule card */
+    .rule-card {
+      background: #f7f7f7;
+      border-radius: 20px;
+      padding: 20px 22px;
+      margin-bottom: 32px;
+      width: 100%;
+      line-height: 2;
+      font-size: 14px;
+      color: #555;
+    }
+    .rule-card strong { color: #111; font-weight: 700; }
+    .rule-ok { color: #2ecc71; font-weight: 700; }
+    .rule-no { color: #e74c3c; font-weight: 700; }
+
+    /* Buttons */
+    .btn-primary {
+      background: #111; border: none; border-radius: 50px;
+      padding: 18px 0; font-size: 17px; font-weight: 700;
+      color: #fff; cursor: pointer; width: 100%;
+      font-family: inherit; letter-spacing: 1px;
+      transition: transform 0.1s, background 0.1s;
+    }
+    .btn-primary:active { transform: scale(0.96); background: #333; }
+
+    .btn-ghost {
+      background: none; border: 2px solid #ddd; border-radius: 50px;
+      padding: 15px 0; font-size: 15px; font-weight: 700;
+      color: #888; cursor: pointer; width: 100%;
+      font-family: inherit; transition: transform 0.1s;
+      margin-top: 12px;
+    }
+    .btn-ghost:active { transform: scale(0.96); }
+
+    /* ── HUD ── */
+    #hud {
+      position: fixed; top: 0; left: 0; right: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: max(env(safe-area-inset-top),14px) 22px 14px;
+      border-bottom: 1px solid #f0f0f0;
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      z-index: 30;
+    }
+    .hud-lives { display: flex; gap: 5px; font-size: 20px; }
+    .hud-center { text-align: center; }
+    .hud-score { font-size: 28px; font-weight: 900; color: #111; line-height: 1; }
+    .hud-score-lbl { font-size: 10px; color: #bbb; letter-spacing: 2px; }
+    .hud-right { text-align: right; }
+    .hud-level { font-size: 13px; font-weight: 700; color: #111; }
+    .hud-streak { font-size: 11px; color: #e74c3c; min-height: 15px; }
+
+    /* ── GAME SCREEN ── */
+    #game-screen {
+      justify-content: space-between;
+      padding: 0;
+      padding-top: max(env(safe-area-inset-top), 14px);
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+
+    .game-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding-top: 80px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* ── HAND SCENE ── */
+    .hand-scene {
+      position: relative;
+      width: 100%;
+      height: 320px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    /* A's open palms (bottom, static) */
+    .palm-wrap {
+      position: absolute;
+      bottom: 0;
+      display: flex;
+      gap: 6px;
+      align-items: flex-end;
+    }
+
+    .palm {
+      width: 72px;
+      height: 110px;
+      border-radius: 16px 16px 8px 8px;
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+    }
+    /* fingers */
+    .palm::before {
+      content: '';
+      position: absolute;
+      top: -28px;
+      left: 4px;
+      width: 64px;
+      height: 32px;
+      border-radius: 20px 20px 0 0;
+      background: inherit;
+    }
+
+    /* B's fist coming down */
+    #fist-wrap {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    #fist {
+      width: 80px;
+      height: 72px;
+      border-radius: 18px 18px 14px 14px;
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    /* knuckle lines */
+    #fist::before {
+      content: '';
+      position: absolute;
+      top: 10px; left: 8px; right: 8px;
+      height: 2px;
+      background: rgba(0,0,0,0.12);
+      border-radius: 2px;
+      box-shadow: 0 8px 0 rgba(0,0,0,0.08), 0 16px 0 rgba(0,0,0,0.06);
+    }
+    /* thumb */
+    #fist::after {
+      content: '';
+      position: absolute;
+      left: -14px; top: 20px;
+      width: 20px; height: 28px;
+      border-radius: 10px 4px 4px 10px;
+      background: inherit;
+    }
+    /* arm */
+    #arm {
+      width: 48px;
+      height: 80px;
+      border-radius: 6px;
+      margin-top: -2px;
+    }
+
+    /* word bubble */
+    #word-bubble {
+      position: absolute;
+      top: 10px;
+      right: calc(50% - 100px);
+      background: #111;
+      color: #fff;
+      font-size: 22px;
+      font-weight: 900;
+      padding: 10px 20px;
+      border-radius: 20px 20px 4px 20px;
+      letter-spacing: 1px;
+      opacity: 0;
+      transform: scale(0.7);
+      transition: opacity 0.2s, transform 0.2s;
+      white-space: nowrap;
+      font-family: 'Gmarket Sans', sans-serif;
+    }
+    #word-bubble.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+    #word-bubble.sal { background: #111; }
+    #word-bubble.bori { background: #555; }
+
+    /* feedback overlay on stage */
+    #stage-feedback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 72px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s;
+      z-index: 10;
+    }
+    #stage-feedback.show { opacity: 1; }
+
+    /* hint */
+    #hint {
+      font-size: 14px;
+      color: #aaa;
+      letter-spacing: 1px;
+      margin-top: 16px;
+      min-height: 20px;
+      text-align: center;
+    }
+    #hint.alert { color: #111; font-weight: 700; }
+
+    /* ── TAP ZONE ── */
+    .tap-zone {
+      width: 100%;
+      padding: 20px 24px;
+      padding-bottom: max(env(safe-area-inset-bottom), 28px);
+    }
+    #tap-btn {
+      width: 100%;
+      height: 90px;
+      border-radius: 24px;
+      background: #111;
+      border: none;
+      color: #fff;
+      font-size: 22px;
+      font-weight: 900;
+      font-family: inherit;
+      letter-spacing: 2px;
+      cursor: pointer;
+      transition: transform 0.08s, background 0.08s;
+      position: relative;
+      overflow: hidden;
+    }
+    #tap-btn:active { transform: scale(0.95); }
+    #tap-btn.disabled { background: #eee; color: #ccc; }
+    #tap-btn .tap-hint { font-size: 11px; font-weight: 400; color: rgba(255,255,255,0.4); display: block; margin-top: 4px; letter-spacing: 3px; }
+
+    /* ── RESULT ── */
+    .result-big { font-size: 72px; margin-bottom: 8px; animation: popIn 0.5s cubic-bezier(0.34,1.56,0.64,1); }
+    .result-title { font-size: 32px; font-weight: 900; margin-bottom: 4px; font-family: 'Gmarket Sans', sans-serif; }
+    .result-sub { color: #bbb; font-size: 13px; margin-bottom: 28px; }
+    .result-card {
+      background: #f7f7f7; border-radius: 24px;
+      padding: 28px 32px; width: 100%;
+      margin-bottom: 24px; text-align: center;
+    }
+    .result-score { font-size: 56px; font-weight: 900; color: #111; line-height: 1; }
+    .result-rank { font-size: 14px; color: #aaa; margin: 6px 0 20px; }
+    .result-stats { display: flex; gap: 0; }
+    .result-stat { flex: 1; }
+    .result-stat + .result-stat { border-left: 1px solid #e8e8e8; }
+    .result-stat-val { font-size: 22px; font-weight: 700; color: #111; }
+    .result-stat-lbl { font-size: 10px; color: #bbb; letter-spacing: 1px; margin-top: 3px; }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fistIdle {
+      0%,100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+    @keyframes fistStrike {
+      0% { transform: translateY(var(--start-y,0)); }
+      40% { transform: translateY(var(--end-y,120px)); }
+      65% { transform: translateY(calc(var(--end-y,120px) - 10px)); }
+      100% { transform: translateY(var(--start-y,0)); }
+    }
+    @keyframes palmGrab {
+      0%,60% { transform: scaleY(1); }
+      75% { transform: scaleY(0.7) translateY(8px); }
+      100% { transform: scaleY(1); }
+    }
+    @keyframes popIn {
+      0%{opacity:0;transform:scale(0.4) rotate(-5deg)}
+      70%{transform:scale(1.1) rotate(1deg)}
+      100%{opacity:1;transform:scale(1) rotate(0)}
+    }
+    @keyframes shake {
+      0%,100%{transform:translateX(0)}
+      20%{transform:translateX(-10px)}
+      40%{transform:translateX(10px)}
+      60%{transform:translateX(-7px)}
+      80%{transform:translateX(7px)}
+    }
+    @keyframes slideUp {
+      from{opacity:0;transform:translateY(30px)}
+      to{opacity:1;transform:translateY(0)}
+    }
+    @keyframes correctPulse {
+      0%{background:#fff}
+      30%{background:#e8ffe8}
+      100%{background:#fff}
+    }
+    @keyframes wrongPulse {
+      0%{background:#fff}
+      30%{background:#ffe8e8}
+      100%{background:#fff}
+    }
+
+    .anim-slide-up { animation: slideUp 0.45s ease forwards; }
+    .anim-shake { animation: shake 0.4s ease; }
+    .anim-correct { animation: correctPulse 0.5s ease; }
+    .anim-wrong { animation: wrongPulse 0.5s ease; }
+
+    /* PWA banner */
+    #install-banner {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: #111; color: #fff;
+      padding: 14px 20px;
+      padding-bottom: max(env(safe-area-inset-bottom),14px);
+      display: none; align-items: center; gap: 12px; z-index: 999;
+    }
+    #install-banner.show { display: flex; }
+    .install-text { flex: 1; font-size: 13px; line-height: 1.5; }
+    .install-text strong { display: block; }
+    .install-btn { background: #fff; color: #111; border: none; border-radius: 20px; padding: 10px 18px; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; font-family: inherit; }
+    .install-x { background: none; border: none; color: rgba(255,255,255,0.4); font-size: 20px; cursor: pointer; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── INTRO ── -->
+  <div id="intro-screen" class="screen active">
+    <div class="brand">쌀<span>·</span>보리</div>
+    <div class="brand-sub">Reaction Game</div>
+
+    <div class="skin-label">손 색깔 선택</div>
+    <div class="skin-picker" id="skin-picker">
+      <div class="skin-dot active" data-skin="1" style="background:var(--skin-1)" ontouchstart="setSkin(1)" onclick="setSkin(1)"></div>
+      <div class="skin-dot" data-skin="2" style="background:var(--skin-2)" ontouchstart="setSkin(2)" onclick="setSkin(2)"></div>
+      <div class="skin-dot" data-skin="3" style="background:var(--skin-3)" ontouchstart="setSkin(3)" onclick="setSkin(3)"></div>
+      <div class="skin-dot" data-skin="4" style="background:var(--skin-4)" ontouchstart="setSkin(4)" onclick="setSkin(4)"></div>
+      <div class="skin-dot" data-skin="5" style="background:var(--skin-5)" ontouchstart="setSkin(5)" onclick="setSkin(5)"></div>
+    </div>
+
+    <div class="rule-card">
+      B의 주먹이 내려오면서 외쳐요<br>
+      <strong class="rule-ok">쌀!</strong> → 화면을 <strong>탭</strong>해서 잡아요 👆<br>
+      <strong class="rule-no">보리!</strong> → 절대 탭하면 <strong>안 돼요</strong> 🚫<br>
+      <small style="color:#bbb">반사신경을 억제하는 게 포인트!</small>
+    </div>
+
+    <button class="btn-primary" ontouchstart="startGame()" onclick="startGame()">시작하기</button>
+  </div>
+
+  <!-- ── GAME ── -->
+  <div id="game-screen" class="screen">
+    <div id="hud">
+      <div class="hud-lives" id="hud-lives">❤️❤️❤️</div>
+      <div class="hud-center">
+        <div class="hud-score" id="hud-score">0</div>
+        <div class="hud-score-lbl">SCORE</div>
+      </div>
+      <div class="hud-right">
+        <div class="hud-level" id="hud-level">LV.1</div>
+        <div class="hud-streak" id="hud-streak"></div>
+      </div>
+    </div>
+
+    <div class="game-stage" id="game-stage">
+      <!-- word bubble -->
+      <div id="word-bubble"></div>
+
+      <!-- fist -->
+      <div id="fist-wrap">
+        <div id="fist"></div>
+        <div id="arm"></div>
+      </div>
+
+      <!-- A's palms -->
+      <div class="palm-wrap" id="palm-wrap">
+        <div class="palm" id="palm-l"></div>
+        <div class="palm" id="palm-r"></div>
+      </div>
+
+      <!-- feedback -->
+      <div id="stage-feedback"></div>
+
+      <div id="hint">잠깐, 준비중...</div>
+    </div>
+
+    <div class="tap-zone">
+      <button id="tap-btn" class="disabled" ontouchstart="onTap(event)" onclick="onTap(event)">
+        탭!
+        <span class="tap-hint">TAP HERE</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ── RESULT ── -->
+  <div id="result-screen" class="screen">
+    <div class="result-big" id="result-icon">💀</div>
+    <div class="result-title">게임 오버</div>
+    <div class="result-sub" id="result-sub">목숨이 모두 소진됐어요</div>
+    <div class="result-card">
+      <div class="result-score" id="result-score">0</div>
+      <div class="result-rank" id="result-rank">🌱 초보</div>
+      <div class="result-stats">
+        <div class="result-stat">
+          <div class="result-stat-val" id="result-level">LV.1</div>
+          <div class="result-stat-lbl">최고 레벨</div>
+        </div>
+        <div class="result-stat">
+          <div class="result-stat-val" id="result-streak">0</div>
+          <div class="result-stat-lbl">최고 연속</div>
+        </div>
+        <div class="result-stat">
+          <div class="result-stat-val" id="result-accuracy">0%</div>
+          <div class="result-stat-lbl">정확도</div>
+        </div>
+      </div>
+    </div>
+    <button class="btn-primary" ontouchstart="startGame()" onclick="startGame()">다시 하기</button>
+    <button class="btn-ghost" ontouchstart="showIntro()" onclick="showIntro()">처음으로</button>
+  </div>
+</div>
+
+<!-- PWA install -->
+<div id="install-banner">
+  <div class="install-text"><strong>앱으로 설치하기</strong>홈 화면에 추가해서 앱처럼!</div>
+  <button class="install-btn" id="install-btn">설치</button>
+  <button class="install-x" onclick="closeBanner()">✕</button>
+</div>
+
+<script>
+// ── SKIN ──
+const SKINS = {
+  1: { main:'#FDDBB4', dark:'#E8B88A' },
+  2: { main:'#F1C27D', dark:'#C8955A' },
+  3: { main:'#C68642', dark:'#A0672F' },
+  4: { main:'#8D5524', dark:'#6B3E18' },
+  5: { main:'#4A2912', dark:'#2E1A0A' },
+};
+let currentSkin = 1;
+
+function setSkin(n) {
+  const e = event;
+  if(e && e.type==='click' && e.sourceCapabilities && !e.sourceCapabilities.firesTouchEvents) {
+    // real click on non-touch, proceed
+  } else if(e && e.type==='click') {
+    return; // skip click if touch already handled
+  }
+  currentSkin = n;
+  document.querySelectorAll('.skin-dot').forEach(d => d.classList.toggle('active', +d.dataset.skin===n));
+  applyColors();
+}
+
+// simpler version without sourceCapabilities
+let skinTouchHandled = false;
+document.getElementById('skin-picker').addEventListener('touchstart', e => {
+  const dot = e.target.closest('.skin-dot');
+  if(!dot) return;
+  skinTouchHandled = true;
+  currentSkin = +dot.dataset.skin;
+  document.querySelectorAll('.skin-dot').forEach(d => d.classList.toggle('active', +d.dataset.skin===currentSkin));
+  applyColors();
+}, { passive: true });
+document.getElementById('skin-picker').addEventListener('click', e => {
+  if(skinTouchHandled) { skinTouchHandled=false; return; }
+  const dot = e.target.closest('.skin-dot');
+  if(!dot) return;
+  currentSkin = +dot.dataset.skin;
+  document.querySelectorAll('.skin-dot').forEach(d => d.classList.toggle('active', +d.dataset.skin===currentSkin));
+  applyColors();
+});
+
+function applyColors() {
+  const s = SKINS[currentSkin];
+  document.querySelectorAll('.palm, #fist, #arm').forEach(el => {
+    el.style.background = s.main;
+    el.style.boxShadow = `inset -3px -4px 0 ${s.dark}`;
+  });
+  document.getElementById('fist').style.background = s.dark;
+  document.getElementById('fist').style.boxShadow = `inset -3px -4px 0 ${SKINS[currentSkin].dark}`;
+}
+
+// ── LEVELS ──
+const LEVELS = [
+  { name:'LV.1', strikeMs:900, waitMin:1000, waitMax:1800, fakeChance:0.15 },
+  { name:'LV.2', strikeMs:750, waitMin:900,  waitMax:1500, fakeChance:0.20 },
+  { name:'LV.3', strikeMs:620, waitMin:800,  waitMax:1300, fakeChance:0.25 },
+  { name:'LV.4', strikeMs:520, waitMin:700,  waitMax:1100, fakeChance:0.30 },
+  { name:'LV.5', strikeMs:420, waitMin:600,  waitMax:950,  fakeChance:0.35 },
+  { name:'LV.6', strikeMs:340, waitMin:500,  waitMax:800,  fakeChance:0.38 },
+  { name:'달인',  strikeMs:270, waitMin:400,  waitMax:680,  fakeChance:0.40 },
+];
+
+// ── STATE ──
+let score=0, lives=3, streak=0, maxStreak=0, levelIdx=0, topLevelIdx=0;
+let totalAttempts=0, correctCount=0;
+let phase='idle'; // idle | striking | result
+let isSal=false;
+let tapped=false;
+let waitTO=null, strikeTO=null, nextTO=null;
+
+// ── SCREENS ──
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function showIntro() { clearAll(); showScreen('intro-screen'); }
+
+function startGame() {
+  score=0; lives=3; streak=0; maxStreak=0; levelIdx=0; topLevelIdx=0;
+  totalAttempts=0; correctCount=0;
+  applyColors();
+  updateHUD();
+  document.getElementById('tap-btn').className='disabled';
+  showScreen('game-screen');
+  resetFistPosition();
+  setTimeout(()=>nextRound(), 600);
+}
+
+// ── HUD ──
+function updateHUD() {
+  document.getElementById('hud-score').textContent = score;
+  document.getElementById('hud-level').textContent = LEVELS[levelIdx].name;
+  let h='';
+  for(let i=0;i<3;i++) h += i<lives?'❤️':'🖤';
+  document.getElementById('hud-lives').textContent = h;
+  document.getElementById('hud-streak').textContent = streak>=2 ? `🔥${streak}연속` : '';
+}
+
+// ── CLEAR ──
+function clearAll() {
+  clearTimeout(waitTO); clearTimeout(strikeTO); clearTimeout(nextTO);
+  phase='idle'; tapped=false;
+}
+
+// ── FIST ANIMATION ──
+function resetFistPosition() {
+  const fw = document.getElementById('fist-wrap');
+  fw.style.transition='none';
+  fw.style.transform='translateX(-50%) translateY(-160px)';
+  hideBubble();
+  document.getElementById('hint').textContent='잠깐, 준비중...';
+  document.getElementById('hint').className='';
+  document.getElementById('stage-feedback').className='';
+}
+
+function showBubble(word) {
+  const b = document.getElementById('word-bubble');
+  b.textContent = word+'!';
+  b.className = 'show ' + (word==='쌀'?'sal':'bori');
+}
+function hideBubble() {
+  document.getElementById('word-bubble').className='';
+}
+
+function strikeFist(strikeMs, callback) {
+  const fw = document.getElementById('fist-wrap');
+  fw.style.transition = `transform ${strikeMs}ms cubic-bezier(0.4, 0, 0.8, 0.8)`;
+  fw.style.transform = 'translateX(-50%) translateY(140px)';
+  strikeTO = setTimeout(() => {
+    fw.style.transition = `transform ${strikeMs*0.7}ms cubic-bezier(0.2, 0, 0.4, 1)`;
+    fw.style.transform = 'translateX(-50%) translateY(-160px)';
+    if(callback) setTimeout(callback, strikeMs*0.7);
+  }, strikeMs);
+}
+
+// ── GAME ROUND ──
+function nextRound() {
+  clearAll();
+  resetFistPosition();
+  document.getElementById('tap-btn').className='disabled';
+
+  const lv = LEVELS[levelIdx];
+  const gap = lv.waitMin + Math.random()*(lv.waitMax - lv.waitMin);
+
+  waitTO = setTimeout(()=>{
+    // decide sal or bori (with fake possibility)
+    isSal = Math.random() > 0.45;
+    // occasionally do fake: show motion but say bori
+    const isFake = !isSal && Math.random() < lv.fakeChance;
+
+    totalAttempts++;
+    phase='striking';
+    tapped=false;
+
+    const word = isSal ? '쌀' : '보리';
+    showBubble(word);
+    document.getElementById('hint').textContent = isSal ? '탭해서 잡아요! 👆' : '참아요! 🚫';
+    document.getElementById('hint').className='alert';
+    document.getElementById('tap-btn').className = isSal ? '' : 'disabled';
+
+    strikeFist(lv.strikeMs, ()=>{
+      // fist returned — evaluate
+      if(phase !== 'striking') return;
+      phase='result';
+      if(isSal && !tapped) {
+        // missed sal → wrong
+        onWrong('놓쳤어요! 😱');
+      } else if(!isSal && !tapped) {
+        // correctly didn't tap bori
+        onCorrect(false);
+      }
+      // if sal+tapped → handled in onTap
+      // if !sal+tapped → handled in onTap
+    });
+  }, gap);
+}
+
+// ── TAP ──
+let tapTouchHandled=false;
+document.getElementById('tap-btn').addEventListener('touchstart', e=>{
+  tapTouchHandled=true;
+  e.preventDefault();
+  _doTap();
+});
+document.getElementById('tap-btn').addEventListener('click', e=>{
+  if(tapTouchHandled){tapTouchHandled=false;return;}
+  _doTap();
+});
+
+function onTap(e) {} // kept for inline fallback
+
+function _doTap() {
+  if(phase!=='striking' || tapped) return;
+  tapped=true;
+  phase='result';
+  if(isSal) {
+    // correct!
+    onCorrect(true);
+  } else {
+    // wrong — tapped bori
+    onWrong('보리인데 잡았어요! 😱');
+  }
+}
+
+// ── OUTCOMES ──
+function onCorrect(wasGrab) {
+  correctCount++;
+  score += 1 + Math.floor(streak/3);
+  streak++;
+  if(streak>maxStreak) maxStreak=streak;
+  levelIdx = Math.min(Math.floor(score/6), LEVELS.length-1);
+  if(levelIdx>topLevelIdx) topLevelIdx=levelIdx;
+
+  showStageFeedback(wasGrab?'👐✅':'🤚✅');
+  flashTapBtn(true);
+  document.getElementById('app').classList.add('anim-correct');
+  setTimeout(()=>document.getElementById('app').classList.remove('anim-correct'),500);
+  updateHUD();
+  nextTO = setTimeout(()=>nextRound(), 900);
+}
+
+function onWrong(msg) {
+  lives--;
+  streak=0;
+  showStageFeedback('💥❌');
+  flashTapBtn(false);
+  document.getElementById('app').classList.add('anim-shake');
+  setTimeout(()=>document.getElementById('app').classList.remove('anim-shake'),450);
+  document.getElementById('hint').textContent = msg;
+  updateHUD();
+  if(lives<=0) {
+    nextTO = setTimeout(()=>showResult(), 1000);
+  } else {
+    nextTO = setTimeout(()=>nextRound(), 1100);
+  }
+}
+
+function showStageFeedback(emoji) {
+  const f=document.getElementById('stage-feedback');
+  f.textContent=emoji;
+  f.className='show';
+}
+
+function flashTapBtn(correct) {
+  const btn=document.getElementById('tap-btn');
+  btn.style.background = correct ? '#2ecc71' : '#e74c3c';
+  setTimeout(()=>{ btn.style.background=''; btn.className='disabled'; },500);
+}
+
+// ── RESULT ──
+function showResult() {
+  clearAll();
+  const acc = totalAttempts>0 ? Math.round(correctCount/totalAttempts*100) : 0;
+  const ranks=[[50,'🏆 전설'],[30,'💎 달인'],[15,'⭐ 중급'],[5,'🌱 초보'],[0,'😅 연습 필요']];
+  const rank=ranks.find(([m])=>score>=m)[1];
+  document.getElementById('result-score').textContent=score;
+  document.getElementById('result-rank').textContent=rank;
+  document.getElementById('result-level').textContent=LEVELS[topLevelIdx].name;
+  document.getElementById('result-streak').textContent=maxStreak;
+  document.getElementById('result-accuracy').textContent=acc+'%';
+  showScreen('result-screen');
+  document.getElementById('result-screen').classList.add('anim-slide-up');
+  setTimeout(()=>document.getElementById('result-screen').classList.remove('anim-slide-up'),500);
+}
+
+// ── INIT COLORS ──
+applyColors();
+
+// ── PWA ──
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt', e=>{
+  e.preventDefault(); deferredPrompt=e;
+  setTimeout(()=>document.getElementById('install-banner').classList.add('show'),3000);
+});
+document.getElementById('install-btn').addEventListener('click', async()=>{
+  if(!deferredPrompt)return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt=null;
+  document.getElementById('install-banner').classList.remove('show');
+});
+function closeBanner(){document.getElementById('install-banner').classList.remove('show');}
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+</script>
+</body>
+</html>
